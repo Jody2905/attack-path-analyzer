@@ -1,0 +1,119 @@
+# A fictional small government agency. Every CVE is real (see data/catalog.json);
+# the hosts, names and layout are invented for illustration.
+name: Example government agency
+attacker_zone: internet
+phishing_click_rate: 0.2      # share of phishing emails that get opened and run
+
+zones: [internet, dmz, vpn, users, servers, data, mgmt]
+
+rules:
+  - {from: internet, to: dmz, ports: [80, 443, 25]}
+  - {from: internet, to: vpn, ports: [443]}
+  - {from: vpn, to: users, ports: any}          # remote staff land on the user network
+  - {from: dmz, to: servers, ports: [8080]}     # portal talks to the finance app API
+  - {from: users, to: servers, ports: [445, 3389, 8080]}
+  - {from: users, to: mgmt, ports: [445, 135, 389, 88]}
+  - {from: servers, to: mgmt, ports: [445, 135, 389, 88]}
+  - {from: servers, to: data, ports: [1433, 80]}
+  - {from: mgmt, to: data, ports: any}
+  - {from: mgmt, to: servers, ports: any}
+  - {from: mgmt, to: users, ports: any}
+
+hosts:
+  # --- internet-facing -------------------------------------------------------
+  - name: web-portal
+    zone: dmz
+    os: linux
+    services:
+      - {name: "citizen portal (Java, Log4j)", port: 443, cves: [CVE-2021-44228]}
+    local_cves: [CVE-2021-4034]
+
+  - name: mail
+    zone: dmz
+    os: windows
+    services:
+      - {name: Exchange, port: 443, cves: [CVE-2021-34473], runs_as: admin}
+
+  - name: vpn-gateway
+    zone: vpn
+    os: linux
+    services:
+      - {name: FortiOS SSL-VPN, port: 443, cves: [CVE-2018-13379]}
+
+  # --- staff ------------------------------------------------------------------
+  - name: ws-finance-1
+    zone: users
+    os: windows
+    domain: true
+    email: true
+    client_cves: [CVE-2017-11882]
+    local_cves: [CVE-2021-1732]
+
+  - name: ws-finance-2
+    zone: users
+    os: windows
+    domain: true
+    email: true
+    client_cves: [CVE-2022-30190]
+
+  - name: ws-helpdesk
+    zone: users
+    os: windows
+    domain: true
+    email: true
+    client_cves: [CVE-2017-0199]
+    local_cves: [CVE-2021-36934]
+    stored_admin_credentials: [file-server, finance-app]   # helpdesk tool caches admin logins
+
+  # --- servers ----------------------------------------------------------------
+  - name: file-server
+    zone: servers
+    os: windows
+    domain: true
+    services:
+      - {name: SMB file shares, port: 445, cves: [CVE-2017-0144]}
+    stored_admin_credentials: [finance-db]                  # backup job uses the DB admin account
+
+  - name: finance-app
+    zone: servers
+    os: linux
+    domain: true
+    services:
+      - {name: payments API (Spring), port: 8080, cves: [CVE-2022-22965]}
+    local_cves: [CVE-2022-0847]
+
+  - name: jump-host
+    zone: servers
+    os: windows
+    domain: true
+    services:
+      - {name: Remote Desktop, port: 3389, cves: [CVE-2019-0708]}
+    unpatchable: [CVE-2019-0708]       # vendor tool only runs on this old Windows build
+
+  - name: backup-server
+    zone: servers
+    os: linux
+    domain: true
+    services:
+      - {name: OpenSSH, port: 22, cves: [CVE-2024-6387]}
+    local_cves: [CVE-2021-3156]
+
+  # --- data -------------------------------------------------------------------
+  - name: finance-db
+    zone: data
+    os: windows
+    domain: true
+    crown_jewel: true
+    services:
+      - {name: SQL Server Reporting Services, port: 80, cves: [CVE-2020-0618]}
+      - {name: SQL Server, port: 1433, cves: []}
+
+  # --- management ---------------------------------------------------------------
+  - name: dc-1
+    zone: mgmt
+    os: windows
+    domain: true
+    domain_controller: true
+    services:
+      - {name: Netlogon, port: 135, cves: [CVE-2020-1472]}
+      - {name: Print Spooler, port: 445, cves: [CVE-2021-34527]}
